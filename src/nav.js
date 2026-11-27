@@ -51,6 +51,7 @@ function travelGeo(s,r,st,lastPt){
     r.ride=rd; r.dep={...tpPt(rd.from),label:rd.dock}; r.pt={...tpPt(rd.to),label:rd.dest}; if(!rd.f.includes(route.char.faction)) r.warn.push(`The ${rd.kind} from ${rd.dock} is for the other faction`); return true; }
   if(s.kind==='fp'){ const node=resolveNode(s); if(node){ st.fps.add(node); r.node=node; r.pt=taxiPt(node); } else { r.warn.push('This flight path is not in the flight data'); r.pt=stepPoint(s,lastPt); } return true; }
   if(s.kind==='home'){ r.pt=stepPoint(s,lastPt)||townPt(s.text); if(r.pt){ st.home={...r.pt,label:rxpPlain(s.text||r.pt.label||''),step:r.i}; } return true; }
+  if(s.kind==='portal'){ r.leg={type:'portal'}; const node=resolveNode(s); const P=node&&taxiPt(node); if(P){ r.pt={...P,label:taxiShort(node)}; st.fps.add(node); r.portalExtra=node==='3838'?60:0; /* Darnassus portal lands in the city: walk down to Rut'theran */ } else { r.warn.push('Unknown portal destination'); r.pt=stepPoint(s,lastPt); } if(st.level<40) r.warn.push('Mage portals open at level 40'); return true; }
   if(s.kind==='hs'){ r.leg={type:'hs'}; const tgt=s.loc?stepPoint(s):townPt(s.text);
     if(st.home){ r.pt=st.home; if(tgt&&Math.hypot(tgt.X-st.home.X,tgt.Y-st.home.Y)>400) r.warn.push(`Your hearthstone is set to ${st.home.label||'somewhere else'}`); }
     else { r.pt=tgt; r.warn.push('No "Set hearthstone" step earlier in the route'); }

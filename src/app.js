@@ -411,15 +411,15 @@ function simulate0(){ computeGroups(); ensureIds(route);
     if(!r.inactive&&s.t==='deathskip'&&r.pt){ const G=gyAt(s.gy); const D=deathSpot(lastPt,G); if(D){ r.dep=withZone(D); r.leg={type:'death'}; } }
     const gm=GRP.mem.get(i), gl=GRP.lead.get(i); if(gm!=null&&res[gm]?.pt&&!r.inactive){ r.pt=res[gm].pt; r.grpOf=gm; } if(gl) r.grpN=gl.mem.length+1;
     if(!r.inactive){ const P=gm!=null?null:gl&&!gl.own&&gl.path?gl.path:pathOf(s); if(P&&P.length>=2){ r.path=pathPts(P); if(r.path.length) r.pt=Object.assign({},r.pt||{},r.path[0]); } }
-    { const lt=r.leg?.type; const until=+route.char.ypkUntil||40; const tgt=lt==='hs'?null:(lt==='fly'||lt==='ride'||lt==='death')?r.dep:r.pt;
+    { const lt=r.leg?.type; const until=+route.char.ypkUntil||40; const tgt=(lt==='hs'||lt==='portal')?null:(lt==='fly'||lt==='ride'||lt==='death')?r.dep:r.pt;
       let pj=i-1; while(pj>=0&&res[pj]?.inactive) pj--; const afterGrind=pj>=0&&route.steps[pj].t==='grind'; /* you've just been grinding: no extra travel kills on the next leg */
       const own=s.ypk!=null&&s.ypk!==''; const yp=own?+s.ypk:+route.char.ypk; if(own&&!(yp>0)) r.walkOff=true;
       const toObj=s.t==='complete'; /* travel kills only on the way to an objective: not on accept / turn-in / travel legs, never on the objective's own loop */
-      const wW=+route.char.wayW||0; if((wW>0||route.char.wayAggro)&&!own){ if(!afterGrind&&!r.inactive&&tgt&&lastPt&&!isSticky(s)&&gm==null&&s.mode!=='run'&&!s.pack&&!(lt==='fly'||lt==='ride'||lt==='hs'||lt==='death')&&st.level<until&&st.level<MAXLVL&&META.zones[lastPt.z]?.m===META.zones[tgt.z]?.m){ const w=wayKills(lastPt,tgt,st.level,st.party,wW); if(w){ r.walk=w; r.gained+=w.xp; addXP(st,w.xp); r.after={level:st.level,xp:st.xp}; } } }
+      const wW=+route.char.wayW||0; if((wW>0||route.char.wayAggro)&&!own){ if(!afterGrind&&!r.inactive&&tgt&&lastPt&&!isSticky(s)&&gm==null&&s.mode!=='run'&&!s.pack&&!(lt==='fly'||lt==='ride'||lt==='hs'||lt==='portal'||lt==='death')&&st.level<until&&st.level<MAXLVL&&META.zones[lastPt.z]?.m===META.zones[tgt.z]?.m){ const w=wayKills(lastPt,tgt,st.level,st.party,wW); if(w){ r.walk=w; r.gained+=w.xp; addXP(st,w.xp); r.after={level:st.level,xp:st.xp}; } } }
       else if((own||!afterGrind&&toObj)&&!r.inactive&&tgt&&lastPt&&!isSticky(s)&&gm==null&&yp>0&&st.level<until&&st.level<MAXLVL){ const w=travelKills(lastPt,tgt,st,yp); if(w){ r.walk=w; r.gained+=w.xp; addXP(st,w.xp); r.after={level:st.level,xp:st.xp}; } } }
     if(RS&&!r.inactive) RS.step(s,r,st);
-    if(!r.inactive){ const lt=r.leg?.type; const pts=[]; if(lastPt&&!isSticky(s)&&gm==null){ if(lt==='fly'||lt==='ride'||lt==='death'){ if(r.dep) pts.push(lastPt,r.dep,null); } else if(lt!=='hs'&&r.pt) pts.push(lastPt,r.pt); }
-      if(r.path&&r.path.length>1&&!isSticky(s)) pts.push(null,...r.path,r.path[0]); /* sticky / done-along-the-way steps don't walk their loop */ if(r.pt&&(lt==='fly'||lt==='ride'||lt==='hs'||lt==='death')) pts.push(null,r.pt); exploreAlong(pts,st,r); }
+    if(!r.inactive){ const lt=r.leg?.type; const pts=[]; if(lastPt&&!isSticky(s)&&gm==null){ if(lt==='fly'||lt==='ride'||lt==='death'){ if(r.dep) pts.push(lastPt,r.dep,null); } else if(lt!=='hs'&&lt!=='portal'&&r.pt) pts.push(lastPt,r.pt); }
+      if(r.path&&r.path.length>1&&!isSticky(s)) pts.push(null,...r.path,r.path[0]); /* sticky / done-along-the-way steps don't walk their loop */ if(r.pt&&(lt==='fly'||lt==='ride'||lt==='hs'||lt==='portal'||lt==='death')) pts.push(null,r.pt); exploreAlong(pts,st,r); }
     if(!r.inactive&&r.passive==null){ let m=0; const L=r.before?.level||st.level;
       if(r.kill?.money) m+=r.kill.money; if(r.walk?.kills) m+=r.walk.kills*lvlMoney(r.walk.lv||L)/(st.party||1);
       if(s.t==='grind'&&r.gained>0&&(typeof s.src!=='string'||s.src==='mobs'||s.src==='both')){ const g=gMobL(L); const per=mobXP(L,g,false,st.party||1)||1; m+=r.gained/per*lvlMoney(g)/(st.party||1); }
@@ -429,7 +429,7 @@ function simulate0(){ computeGroups(); ensureIds(route);
       if(s.t==='train'&&s.npc){ const T=trainerSpells(s.npc)||[]; const since=st.lastTrain??0; m-=T.filter(x=>x[0]<=L&&x[0]>since).reduce((a,x)=>a+x[3],0); st.lastTrain=L; }
       r.money=m; st.money=(st.money||0)+m; }
     if(!r.inactive&&s.t==='travel'&&typeof s.text==='string'&&/(^|· )Abandon /.test(s.text)){ /* an RXP step that tells you to abandon quests (.abandon lines): drop them from the log */ for(const part of s.text.split(' · ')){ const m=/^Abandon (.+)$/.exec(part.trim()); if(!m) continue; for(const q of [...st.log.keys()]){ const n=Q(q); if(n&&(n.n===m[1]||n.on===m[1]||n.n.replace(/ \(\d+\/\d+\)$/,'')===m[1])){ st.log.delete(q); r.info=(r.info?r.info+' · ':'')+'Abandoned '+n.n; } } } }
-    r.from=lastPt; r.stk=(isSticky(s)||gm!=null)&&!['hs','fly','ride','death'].includes(r.leg?.type); /* a hearth / flight still moves you even when the guide shows it as #completewith */ if(r.pt&&!r.stk) lastPt=r.pt;
+    r.from=lastPt; r.stk=(isSticky(s)||gm!=null)&&!['hs','portal','fly','ride','death'].includes(r.leg?.type); /* a hearth / flight still moves you even when the guide shows it as #completewith */ if(r.pt&&!r.stk) lastPt=r.pt;
     res.push(r);
     if(i===cursor) atCursor=cloneState(st);
   });
@@ -622,7 +622,7 @@ function estimateTimes(res){ let t=0; const c=route.char; runSpeed._s=spdSched(r
   res.forEach((r,i)=>{ const s=route.steps[i]; let dt=0; if(r.inactive||r.passive!=null){ r.dt=0; r.tAt=t; return; } const L=r.before?.level||1; const run=runSpeed(L,r.party||1); const lt=r.leg?.type;
     const dist=(a,b)=>{ if(!a||!b) return 0; const d=Math.hypot(b.X-a.X,b.Y-a.Y); if(!Number.isFinite(d)) return 0; const ma=a.z!=null?META.zones[a.z]?.m:null, mb=b.z!=null?META.zones[b.z]?.m:null; if(ma!=null&&mb!=null&&ma!=mb) return 5000; return Math.min(d,5000); }; /* other continent: no straight-line distance, so walkSecs routes it along the walkable map (boats included); if that fails it falls back to about 9-10 min. Huge jumps are capped */
     if(+s.tsec>=0&&s.tsec!==''&&s.tsec!=null) dt+=+s.tsec; /* a fixed time set on the step (e.g. a mountain skip the walking paths don't know) */
-    else if(!r.stk){ if(lt==='fly'){ const d0=dist(r.from,r.dep); dt+=(d0?walkSecs(r.from,r.dep,run,d0):0)+(r.flight?.secs??dist(r.dep,r.pt)/32)+10; } else if(lt==='ride'){ const d0=dist(r.from,r.dep); dt+=(d0?walkSecs(r.from,r.dep,run,d0):0)+rideSecs(r.ride,s); } else if(lt==='hs'){ dt+=25; if(lastHs!=null&&t-lastHs<hsCd){ r.warn=r.warn||[]; const left=Math.ceil((hsCd-(t-lastHs))/60); r.warn.push(`Hearthstone still on cooldown here (about ${left}m left): fly or travel instead`); } lastHs=t; } else if(lt==='death'){ dt+=dist(r.from,r.dep)*1.25/run+40; } else { const d=dist(r.from,r.pt); dt+=d?walkSecs(r.from,r.pt,run,d):0; }
+    else if(!r.stk){ if(lt==='fly'){ const d0=dist(r.from,r.dep); dt+=(d0?walkSecs(r.from,r.dep,run,d0):0)+(r.flight?.secs??dist(r.dep,r.pt)/32)+10; } else if(lt==='ride'){ const d0=dist(r.from,r.dep); dt+=(d0?walkSecs(r.from,r.dep,run,d0):0)+rideSecs(r.ride,s); } else if(lt==='portal'){ dt+=10+(r.portalExtra||0); /* a mage's portal: cast and step through */ } else if(lt==='hs'){ dt+=25; if(lastHs!=null&&t-lastHs<hsCd){ r.warn=r.warn||[]; const left=Math.ceil((hsCd-(t-lastHs))/60); r.warn.push(`Hearthstone still on cooldown here (about ${left}m left): fly or travel instead`); } lastHs=t; } else if(lt==='death'){ dt+=dist(r.from,r.dep)*1.25/run+40; } else { const d=dist(r.from,r.pt); dt+=d?walkSecs(r.from,r.pt,run,d):0; }
       if(r.path&&r.path.length>1) { let d=0; for(let k=0;k<r.path.length;k++) d+=dist(r.path[k],r.path[(k+1)%r.path.length]); const lf=+c.loopf>0?Math.min(1,+c.loopf):1; dt+=d*lf/run; } /* loopf: share of a guide's #loop circuit you actually walk before the objectives are done (calibrated from testing) */ }
     if(['accept','turnin','train','buy','prof'].includes(s.t)) dt+=5;
     let kills=0, ml=L; if(r.kill?.kills){ kills+=r.kill.kills; ml=Q(s.q)?(questMobLv(s.q,r.pt?.z,L)??Math.min(Q(s.q).l,L+2)):L; } dt+=kills*killSecs(L,ml,r.party); if(r.kill?.objn&&(r.party||1)>1) dt+=r.kill.objn*((r.party||1)-1)*(route.char.objSecs!=null&&route.char.objSecs!==''?+route.char.objSecs:OBJ_SECS); /* the other players' own sets of gathered quest items (one player's set is in the walk) */
@@ -659,7 +659,7 @@ function calibrateYpk(idx,level,xp){ const want=totalXP(level,xp); const keep=ro
   if(at(hi)>want){ route.char.ypk=keep; simulate(); return {err:'The planner is already past that level/XP at that step without travel kills.'}; }
   if(at(lo)<want){ route.char.ypk=keep; simulate(); return {err:'Even 1 kill every 5 yards doesn\u2019t reach that; check the step, level and XP.'}; }
   for(let i=0;i<40;i++){ const mid=Math.sqrt(lo*hi); if(at(mid)>=want) lo=mid; else hi=mid; } best=(y=>y<100?Math.round(y*10)/10:Math.round(y))(Math.sqrt(lo*hi)); route.char.ypk=best; simulate(); return {ypk:best}; }
-const pinnable=s=>!(s.t==='travel'&&['fly','ride','hs'].includes(s.kind))&&!(s.t==='prof'&&s.act==='craft');
+const pinnable=s=>!(s.t==='travel'&&['fly','ride','hs','portal'].includes(s.kind))&&!(s.t==='prof'&&s.act==='craft');
 function stepPoint(s,ref){
   if(s.pin&&pinnable(s)) return zp2plane(s.pin.z,s.pin.px,s.pin.py);
   if(s.t==='accept'&&s.shared) return null;
@@ -1020,7 +1020,7 @@ function drawRoute(){
     if(ed) pathHits=P.map(([x,y],k)=>({x,y,k})); });
   for(const {i,p,r} of pts) if(r.stk){ const [x,y]=toS(p); ctx.strokeStyle=i>cursor?'rgba(255,230,160,.45)':'rgba(255,205,70,.9)'; ctx.lineWidth=1.5; ctx.setLineDash([2,3]); ctx.beginPath(); ctx.arc(x,y,9,0,7); ctx.stroke(); ctx.setLineDash([]); }
   for(let k=1;k<lp.length;k++){ const {i,p,r}=lp[k]; const prev=lp[k-1].p; const f=i>cursor; const lt=r.leg?.type; const sc=secOf(i); LC=sc?.color||null; if(sc?.hide) continue; ctx.globalAlpha=1;
-    if(lt==='hs') continue;
+    if(lt==='hs'||lt==='portal') continue;
     if(lt==='death'&&r.dep){ walkLeg(prev,r.dep,f); const [ax,ay]=toS(r.dep),[bx,by]=toS(p); ctx.strokeStyle=f?'rgba(200,170,255,.45)':'rgba(200,170,255,.95)'; ctx.lineWidth=2; ctx.setLineDash([2,5]); ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke(); ctx.setLineDash([]); ctx.font='13px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle='#e9dcff'; ctx.fillText('☠',ax,ay); continue; }
     if(lt==='fly'){ if(r.dep) walkLeg(prev,r.dep,f); drawFlight(r,f); continue; }
     if(lt==='ride'&&r.dep){ walkLeg(prev,r.dep,f); const [ax,ay]=toS(r.dep),[bx,by]=toS(p); const dx=bx-ax,dy=by-ay; ctx.strokeStyle=f?'rgba(120,200,255,.45)':'rgba(120,200,255,.95)'; ctx.lineWidth=2.5; ctx.setLineDash([3,5]); ctx.beginPath(); ctx.moveTo(ax,ay); ctx.quadraticCurveTo((ax+bx)/2-dy*0.1,(ay+by)/2+dx*0.1,bx,by); ctx.stroke(); ctx.setLineDash([]); continue; }
@@ -1125,6 +1125,7 @@ function stepText(s){
       if(s.kind==='fly'&&r?.dest) return {ic:'✈',cls:'travel',t:'Fly to '+taxiShort(r.dest),sub:(r.depNode?'from '+taxiShort(r.depNode):'')+(r.flight?.secs?' · '+fmtSecs(r.flight.secs):'')+(r.flight&&r.flight.nodes.length>2?' · via '+r.flight.nodes.slice(1,-1).map(taxiShort).join(', '):'')};
       if(s.kind==='fp'&&r?.node) return {ic:'✈',cls:'travel',t:'Get flight path: '+taxiShort(r.node),sub:r.pt?.label||''};
       if(s.kind==='ride'&&r?.ride) return {ic:r.ride.kind==='boat'?'⛵':r.ride.kind==='Zeppelin'?'◉':'⇆',cls:'travel',t:r.ride.text,sub:'from '+r.ride.dock};
+      if(s.kind==='portal') return {ic:'◎',cls:'travel',t:'Mage portal to '+(r?.pt?.label||rxpPlain(s.text||'')),sub:'step through the mage\'s portal'};
       if(s.kind==='hs') return {ic:'⌂',cls:'travel',t:'Hearth to '+(r?.pt?.label||rxpPlain(s.text||'')),sub:''};
       return {ic:'➤',cls:'travel',t:(s.src&&!s.src.auto&&(s.kind==='goto'||s.kind==='note')?'':(({fly:'Fly to ',fp:'Get flight path: ',home:'Set hearthstone: ',hs:'Hearth to ',goto:'Go to ',note:''})[s.kind]||''))+(s.text||''),sub:s.loc?zoneName(s.loc.z)+' '+s.loc.px+', '+s.loc.py:''}; }
   }
