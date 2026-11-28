@@ -46,6 +46,15 @@ function zp2plane(z,px,py){
   const wy=L-px/100*(L-R), wx=T-py/100*(T-B);
   return {X:-wy+off[0], Y:-wx+off[1], z:+z, px, py};
 }
+/* point-in-zone test on META.geo outlines in plain JS (works without a canvas, e.g. in the Node simulator) */
+let ZRINGS=null;
+function inZonePoly(z,m,X,Y){ if(!ZRINGS){ ZRINGS=new Map(); for(const [cm,c] of Object.entries(META.geo?.cont||{})) for(const [zz,rings] of Object.entries(c.zones||{})) ZRINGS.set(+zz,{m:cm,rings}); }
+  const e=ZRINGS.get(z); if(!e) return true; /* no outline (the capitals): trust the map bounds */ const off=META.off[e.m]; const x=X-off[0], y=Y-off[1]; let ins=false;
+  for(const r of e.rings){ for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){ const xi=r[i],yi=r[i+1],xj=r[j],yj=r[j+1]; if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi)) ins=!ins; } }
+  return ins; }
+function zoneEdgeDist(z,X,Y){ const e=ZRINGS&&ZRINGS.get(z); if(!e) return 1e6; const off=META.off[e.m]; const x=X-off[0], y=Y-off[1]; let d=1e12;
+  for(const r of e.rings) for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){ const ax=r[j],ay=r[j+1],bx=r[i],by=r[i+1],dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy; const t=l?Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/l)):0; const ex=ax+t*dx-x, ey=ay+t*dy-y; d=Math.min(d,ex*ex+ey*ey); }
+  return Math.sqrt(d); }
 function plane2zone(X,Y){
   let best=null;
   for(const [z,Z] of Object.entries(META.zones)){
@@ -54,9 +63,8 @@ function plane2zone(X,Y){
     const px=(L-wy)/(L-R)*100, py=(T-wx)/(T-B)*100;
     if(px<0||px>100||py<0||py>100) continue;
     const area=Math.abs((L-R)*(T-B));
-    let inPoly=false; const P=zonePaths.get(+z);
-    if(P && mctx.isPointInPath(P,X,Y)) inPoly=true;
-    const score=(Z.city?0:1e9)+(inPoly?0:1e10)+area;
+    const inPoly=inZonePoly(+z,Z.m,X,Y);
+    const score=(Z.city?0:1e9)+(inPoly?0:1e10+zoneEdgeDist(+z,X,Y)*1e6)+area; /* outside every outline (e.g. coastal water): nearest outline wins */
     if(!best||score<best.score) best={z:+z,px:+px.toFixed(1),py:+py.toFixed(1),score};
   }
   return best;
