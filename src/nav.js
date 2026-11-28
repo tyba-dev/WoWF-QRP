@@ -70,7 +70,7 @@ const TRANSPORTS=[
   {n:"Zeppelin: Undercity ⇄ Grom'gol",s:333,a:[85,61.3,58.9],b:[33,31.5,29.6],f:'H',c:1000},
   {n:'Boat: Ratchet ⇄ Booty Bay',s:351,a:[17,63.74,38.66],b:[33,25.9,73.1],f:'AH',c:3600},
   {n:'Boat: Menethil ⇄ Theramore',s:329,a:[11,5.08,63.41],b:[15,71.5,56.4],f:'A',c:3600},
-  {n:'Boat: Menethil ⇄ Auberdine',s:444,a:[11,4.37,56.76],b:[148,32.4,43.8],f:'A',c:3600},
+  {n:'Boat: Auberdine → Menethil',s:444,a:[148,32.4,43.8],b:[11,4.37,56.76],f:'A',c:3600}, /* Forever: one way round, Auberdine → Menethil → Southshore → Auberdine */
   {n:'Boat: Menethil → Southshore',s:370,a:[11,4.37,56.76],b:[267,51.0,62.0],f:'A',c:3600},
   {n:'Boat: Southshore → Auberdine',s:370,a:[267,51.0,62.0],b:[148,32.4,43.8],f:'A',c:3600},
   {n:'Boat: Stormwind Harbor ⇄ Auberdine',s:296,a:[1519,22.6,56.1],b:[148,30.7,41.0],f:'A',c:3600},
