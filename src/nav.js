@@ -121,7 +121,7 @@ function navInit(){
       for(let dr=-R;dr<=R;dr++) for(let dc=-R;dc<=R;dc++){ const rr=r+dr, cc=c+dc; if(rr<0||cc<0||rr>=h||cc>=w) continue; const j=rr*w+cc, k=comp[j]; if(k<0||size[k]<8) continue;
         if(a<0){ a=k; ia=j; } else if(k!==a&&Math.min(size[a],size[k])<3000){ const key=a<k?a+'_'+k:k+'_'+a; if(!seen.has(key)){ seen.add(key); const pa={X:NAV.x0+((ia%w)+.5)*NAV.cell,Y:NAV.y0+(((ia/w)|0)+.5)*NAV.cell}, pb={X:NAV.x0+((j%w)+.5)*NAV.cell,Y:NAV.y0+(((j/w)|0)+.5)*NAV.cell}; const len=Math.hypot(pa.X-pb.X,pa.Y-pb.Y); if(len<=2.4*NAV.cell) NAV.links.push({ia,ib:j,c:len*1.15,f:'AH',n:'Walk: gap',len}); else seen.delete(key); } } } }
   }
-  for(const t of TRANSPORTS){ const a=Array.isArray(t.a)?tpPt(t.a):t.a, b=Array.isArray(t.b)?tpPt(t.b):t.b; if(!a||!b) continue; const ia=navSnap(navCell(a)), ib=navSnap(navCell(b)); if(ia<0||ib<0) continue; const len=Math.hypot(a.X-b.X,a.Y-b.Y); NAV.links.push({ia,ib,c:t.c==='walk'?len*1.15:t.s?t.s*7:t.c,f:t.f,n:t.n,len,s:t.s}); }
+  for(const t of TRANSPORTS){ const a=Array.isArray(t.a)?tpPt(t.a):t.a, b=Array.isArray(t.b)?tpPt(t.b):t.b; if(!a||!b) continue; const ia=navSnap(navCell(a)), ib=navSnap(navCell(b)); if(ia<0||ib<0) continue; const len=Math.hypot(a.X-b.X,a.Y-b.Y); NAV.links.push({ia,ib,c:t.c==='walk'?len*1.15:t.s?(t.s+shipWait(t.n,t.s))*7:t.c,f:t.f,n:t.n,len,s:t.s,one:/→/.test(t.n||'')}); } /* '→' boats only sail one way */
 }
 function navCell(p){ const c=Math.floor((p.X-NAV.x0)/NAV.cell), r=Math.floor((p.Y-NAV.y0)/NAV.cell); return (c<0||r<0||c>=NAV.w||r>=NAV.h)?-1:r*NAV.w+c; }
 function navSnap(i){
@@ -138,7 +138,7 @@ function navPath(sa,ta){
   if(s===t) return {segs:[{k:'walk',pts:[sa,ta]}]};
   const {w,h,g,gs,stamp,closed,par,cell}=NAV; const run=++NAV.run; const fac=taxiFac(); const MIN=0.7, WT=1.25;
   const links=NAV.links.filter(l=>l.f.includes(fac)); const lf=new Map();
-  for(const l of links) for(const [x,y] of [[l.ia,l.ib],[l.ib,l.ia]]){ if(!lf.has(x)) lf.set(x,[]); lf.get(x).push([y,l.c]); }
+  for(const l of links) for(const [x,y] of (l.one?[[l.ia,l.ib]]:[[l.ia,l.ib],[l.ib,l.ia]])){ if(!lf.has(x)) lf.set(x,[]); lf.get(x).push([y,l.c]); }
   const tr=(t/w)|0, tc=t%w;
   const hd=(r,c,r2,c2)=>{ const dr=Math.abs(r-r2),dc=Math.abs(c-c2); return (Math.max(dr,dc)+0.4142*Math.min(dr,dc))*cell; };
   const lk=links.filter(l=>!/^Walk/.test(l.n)).map(l=>({ar:(l.ia/w)|0,ac:l.ia%w,br:(l.ib/w)|0,bc:l.ib%w,c:l.c/MIN})); /* walking links are no shortcut: leave them out of the estimate */

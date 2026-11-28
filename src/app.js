@@ -22,7 +22,7 @@ async function loadData(){
   for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
   const stream=new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'));
   const o=JSON.parse(await new Response(stream).text());
-  DB=o.db; META=o.meta; taxiAdd([['Auberdine','Nijel'],['Auberdine','Feathermoon']],'A'); for(const [id,x] of Object.entries(QEXTRA)) if(DB.q[id]) Object.assign(DB.q[id],x); /* Deeprun Tram NPCs: Questie puts both on one Stormwind-mapped point; Monty is on the Ironforge platform, Nipsy on the Stormwind one */ if(DB.n[12997]) DB.n[12997].p=[[1537,76.4,51.2]]; if(DB.n[13018]) DB.n[13018].p=[[1519,63.9,8.3,1]]; if(DB.n[13016]) DB.n[13016].p=[[1537,77.2,50.4]]; /* Deeprun Rats: on the Ironforge side with Monty */
+  DB=o.db; META=o.meta; taxiAdd([['Auberdine','Nijel'],['Auberdine','Feathermoon']],'A'); for(const [id,x] of Object.entries(QEXTRA)) if(DB.q[id]) Object.assign(DB.q[id],x); /* Deeprun Tram NPCs: Questie puts both on one Stormwind-mapped point; Monty is on the Ironforge platform, Nipsy on the Stormwind one */ if(DB.n[12997]) DB.n[12997].p=[[1537,76.4,51.2]]; if(DB.n[13018]) DB.n[13018].p=[[1519,63.9,8.3,1]]; if(DB.n[13016]) DB.n[13016].p=[[1537,77.2,50.4]]; cleanSpawns(); /* Deeprun Rats: on the Ironforge side with Monty */
   labelChains();
 }
 /* quests that share a name and form a chain get "(part k/n)" so follow-ups are distinguishable */
@@ -548,8 +548,22 @@ function exploreAlong(pts,st,r){ if(route.char.explore===false||!META.expl) retu
 const tun=(k,d)=>{ const v=route.char[k]; return v===''||v==null||!isFinite(+v)?d:+v; }; /* tunable model settings (Character → Simulation model); blank = default */
 const mobOk=(L,ml)=>L-ml<(L<10?5:L<20?6:L<30?7:L<40?8:9)&&ml<=L+tun('mobUp',2);
 /* ---------- real spawn geometry: every hostile spawn point (DB) in a 50 yd grid ---------- */
+/* Spawn clean-up. Forever's custom NPCs (ids from 200000) come with every position the creature was seen at, a few yards
+   apart along its walk, not spawn points: one rare would count as 100+ mobs. Points of such trail data (median nearest
+   neighbour under 8 yd) are merged into one spawn per 40 yd. Named NPCs (rares, bosses, custom named mobs) are flagged
+   uniq: one kill, never part of a pack clear. */
+function cleanSpawns(){ const R=40;
+  for(const [id,n] of Object.entries(DB.n)){ const P=n.p; if(!P||!P.length) continue;
+    const nm=n.n||''; const lv1=n.l&&(n.l[1]==null||n.l[0]===n.l[1]);
+    if(n.rk>=2||(+id>=200000&&lv1&&(!/ /.test(nm)||/'/.test(nm.split(' ').pop())))) n.uniq=1;
+    if(P.length<8||+id<200000) continue; /* vanilla spawns are real spawn points */
+    const pts=[]; for(const e of P){ if(e[3]) continue; const q=zp2plane(e[0],e[1],e[2]); if(q) pts.push({X:q.X,Y:q.Y,e}); } if(pts.length<8) continue;
+    const step=Math.max(1,Math.floor(pts.length/150)); const nn=[]; for(let i=0;i<pts.length;i+=step){ const a=pts[i]; let b=1e18; for(const c of pts){ if(c===a) continue; const d=(a.X-c.X)**2+(a.Y-c.Y)**2; if(d<b) b=d; } nn.push(Math.sqrt(b)); }
+    nn.sort((x,y)=>x-y); if(nn[nn.length>>1]>=8) continue;
+    const cl=[]; for(const a of pts){ let hit=null; for(const c of cl){ if(c.z===a.e[0]&&(a.X-c.X)**2+(a.Y-c.Y)**2<=R*R){ hit=c; break; } } if(!hit){ hit={X:a.X,Y:a.Y,z:a.e[0],sx:0,sy:0,k:0}; cl.push(hit); } hit.sx+=a.e[1]; hit.sy+=a.e[2]; hit.k++; }
+    n.p=[...cl.map(c=>[c.z,+(c.sx/c.k).toFixed(1),+(c.sy/c.k).toFixed(1)]),...P.filter(e=>e[3])]; n.trail=P.length; } }
 let SPX=null; function spawnIdx(){ const fac=charInfo(route).fac; if(SPX&&SPX.fac===fac) return SPX; const g=new Map(), B=50;
-  for(const [id,n] of Object.entries(DB.n)){ if(!n.l||!n.p) continue; if(n.fr&&n.fr.includes(fac)) continue; const lv=(n.l[0]+(n.l[1]??n.l[0]))/2;
+  for(const [id,n] of Object.entries(DB.n)){ if(!n.l||!n.p||n.uniq) continue; /* named mobs are single kills, not pack material */ if(n.fr&&n.fr.includes(fac)) continue; const lv=(n.l[0]+(n.l[1]??n.l[0]))/2;
     for(const [z,x,y,d] of n.p){ if(d) continue; const p=zp2plane(z,x,y); if(!p) continue; const k=Math.floor(p.X/B)+','+Math.floor(p.Y/B); (g.get(k)||g.set(k,[]).get(k)).push({X:p.X,Y:p.Y,lv,id:+id}); } }
   SPX={g,B,fac}; return SPX; }
 function spawnsIn(x0,x1,y0,y1){ const {g,B}=spawnIdx(); const out=[]; for(let i=Math.floor(x0/B);i<=Math.floor(x1/B);i++) for(let j=Math.floor(y0/B);j<=Math.floor(y1/B);j++){ const l=g.get(i+','+j); if(l) for(const m of l) if(m.X>=x0&&m.X<=x1&&m.Y>=y0&&m.Y<=y1) out.push(m); } return out; }
@@ -598,7 +612,7 @@ function hiMobWarn(s,st){ const q=Q(s.q); if(!q||!st.log.has(s.q)||s.xpo!=null) 
     const zc={}; for(const p of o.pts||[]) zc[p.z]=(zc[p.z]||0)+1; const z=+Object.keys(zc).sort((a,b)=>zc[b]-zc[a])[0];
     if(o.kind==='loot'&&vendItem(o.id)) continue; /* bought, not looted */
     const ids=o.kind==='kill'?[o.id]:(DB.i[o.id]?.d||[]); let sw=0,sl=0,nm=''; for(const id of ids){ const m=DB.n[id]; if(!m?.l) continue; const k=(m.p||[]).filter(p=>p[0]===z).length||(ids.length===1?1:0); if(!k) continue; sw+=k; sl+=k*m.l[0]; if(!nm) nm=m.n; }
-    if(!sw) continue; const lv=sl/sw; if(lv<L+3) continue; const one=ids.length===1&&(DB.n[ids[0]]?.p||[]).length<=8; /* a named mob or boss: one kill */ const cnt=+(s.counts?.[o.rx])||(one?1:killCfg().def||8);
+    if(!sw) continue; const lv=sl/sw; if(lv<L+3) continue; const one=ids.length===1&&((DB.n[ids[0]]?.p||[]).length<=8||DB.n[ids[0]]?.uniq); /* a named mob or boss: one kill */ const cnt=+(s.counts?.[o.rx])||(one?1:killCfg().def||8);
     n+=cnt; hi.push(`${o.kind==='kill'?nm:o.text} (level ${Math.round(lv)})`); }
   return n>1?`Dangerous: about ${n} kills of mobs 3+ levels above you (you are ${L}): ${hi.join(', ')}`:''; }
 function questMobLv(q,z,L){ const k=q+':'+z; if(QMLV.has(k)) return QMLV.get(k); const x=Q(q); let v=null; if(x){ const ids=[...((x.o?.c)||[]).map(c=>c[0]),...((x.o?.i)||[]).flatMap(i=>DB.i[i[0]]?.d||[])]; let sw=0,sl=0; for(const id of new Set(ids)){ const n=DB.n[id]; if(!n?.l) continue; const k=(n.p||[]).filter(p=>z==null||p[0]===z).length; if(!k) continue; sw+=k; sl+=k*(n.l[0]+(n.l[1]??n.l[0]))/2; } if(sw) v=sl/sw; } /* weighted by spawns in the zone */ QMLV.set(k,v); return v; }
@@ -619,9 +633,17 @@ function pathSecs(a,b,run,d){ if(typeof NAV==='undefined'||!NAV||d<150) return n
   const lc=navLineCost(ia,ib); if(Number.isFinite(lc)&&lc<=d*1.15) return d*1.05/run;
   const k=navCell(a)+'>'+navCell(b)+'|'+taxiFac(); let P=PATHS.get(k); if(P===undefined){ try{ P=navPath(a,b); }catch(e){ P=null; } PATHS.set(k,P); } if(!P) return null;
   let t=0; for(const sg of P.segs){ if(sg.k==='ship'){ t+=shipSecs(sg.pts[0],sg.pts[sg.pts.length-1]); continue; } for(let i=1;i<sg.pts.length;i++) t+=Math.hypot(sg.pts[i].X-sg.pts[i-1].X,sg.pts[i].Y-sg.pts[i-1].Y)*1.05/run; } return t; }
+/* average wait at the dock for a boat or zeppelin: half its ride time (it shuttles both ways) plus boarding */
+function shipWait(n,s){ return /^(Boat|Zeppelin|Ferry)/.test(n||'')&&s?Math.round(s*0.5+30):0; }
+/* the transports a walk from a to b takes, in order: [{n, a, b}] (none for a plain walk) */
+function pathShips(a,b){ if(typeof NAV==='undefined'||!NAV) return []; const d=Math.hypot(a.X-b.X,a.Y-b.Y); if(d<150) return []; const ia=navSnap(navCell(a)), ib=navSnap(navCell(b)); if(ia<0||ib<0||ia===ib) return [];
+  const k=navCell(a)+'>'+navCell(b)+'|'+taxiFac(); let P=PATHS.get(k); if(P===undefined){ try{ P=navPath(a,b); }catch(e){ P=null; } PATHS.set(k,P); } if(!P) return [];
+  const out=[]; for(const sg of P.segs){ if(sg.k!=='ship') continue; const L=shipLink(sg.pts[0],sg.pts[sg.pts.length-1]); if(!L||/^(Walk|Portal)/.test(L.n||'')) continue; const A=sg.pts[0], B=sg.pts[sg.pts.length-1]; out.push({n:L.n,a:A,b:B}); } return out; }
+function shipLink(p,q){ let best=null,bd=1e18; for(const L of NAV.links){ const A={X:NAV.x0+((L.ia%NAV.w)+.5)*NAV.cell,Y:NAV.y0+(((L.ia/NAV.w)|0)+.5)*NAV.cell}, B={X:NAV.x0+((L.ib%NAV.w)+.5)*NAV.cell,Y:NAV.y0+(((L.ib/NAV.w)|0)+.5)*NAV.cell};
+    const d=Math.min(Math.hypot(A.X-p.X,A.Y-p.Y)+Math.hypot(B.X-q.X,B.Y-q.Y),Math.hypot(B.X-p.X,B.Y-p.Y)+Math.hypot(A.X-q.X,A.Y-q.Y)); if(d<bd){ bd=d; best=L; } } return best; }
 function shipSecs(p,q){ let best=null,bd=1e18; for(const L of NAV.links){ const A={X:NAV.x0+((L.ia%NAV.w)+.5)*NAV.cell,Y:NAV.y0+(((L.ia/NAV.w)|0)+.5)*NAV.cell}, B={X:NAV.x0+((L.ib%NAV.w)+.5)*NAV.cell,Y:NAV.y0+(((L.ib/NAV.w)|0)+.5)*NAV.cell};
     const d=Math.min(Math.hypot(A.X-p.X,A.Y-p.Y)+Math.hypot(B.X-q.X,B.Y-q.Y),Math.hypot(B.X-p.X,B.Y-p.Y)+Math.hypot(A.X-q.X,A.Y-q.Y)); if(d<bd){ bd=d; best=L; } }
-  const n=best?.n||''; if(/^Walk/.test(n)) return (best.len||0)*1.15/7; if(/^Portal/.test(n)) return 10; if(/Tram/.test(n)) return 150; if(best?.s) return best.s; return Math.max(2,+route.char.boatMin||8.5)*60; }
+  const n=best?.n||''; if(/^Walk/.test(n)) return (best.len||0)*1.15/7; if(/^Portal/.test(n)) return 10; if(/Tram/.test(n)) return 150; if(best?.s) return best.s+shipWait(n,best.s); return Math.max(2,+route.char.boatMin||8.5)*60; }
 function walkSecs(a,b,run,d){ const p=pathSecs(a,b,run,d); if(p!=null) return p; const w=d*1.25/run; const t=tramSecs(a,b,run); return t!=null&&t<w?t:w; }
 /* a ride's time: the tram is about 150 s door to door; boats, zeppelins and skyships cross in about 2 min plus the wait for the next one (on average half the cycle). Staying on the same boat for its next stop has no wait. */
 /* boats/zeppelins with a known cycle: half a cycle waiting on average, plus the sailing legs; hopping back on the same boat skips the wait */
