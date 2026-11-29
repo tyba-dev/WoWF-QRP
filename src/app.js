@@ -637,15 +637,29 @@ function pathSecs(a,b,run,d){ if(typeof NAV==='undefined'||!NAV||d<150) return n
 /* average wait at the dock for a boat or zeppelin: half its ride time (it shuttles both ways) plus boarding */
 function shipWait(n,s){ return /^(Boat|Zeppelin|Ferry)/.test(n||'')&&s?Math.round(s*0.5+30):0; }
 /* the transports a walk from a to b takes, in order: [{n, a, b}] (none for a plain walk) */
-function pathShips(a,b){ if(typeof NAV==='undefined'||!NAV) return []; const d=Math.hypot(a.X-b.X,a.Y-b.Y); if(d<150) return []; const ia=navSnap(navCell(a)), ib=navSnap(navCell(b)); if(ia<0||ib<0||ia===ib) return [];
-  const k=navCell(a)+'>'+navCell(b)+'|'+taxiFac(); let P=PATHS.get(k); if(P===undefined){ try{ P=navPath(a,b); }catch(e){ P=null; } PATHS.set(k,P); } if(!P) return [];
+function pathShips(a,b){ if(typeof NAV==='undefined'||!NAV) return []; const d=Math.hypot(a.X-b.X,a.Y-b.Y); if(d<150) return []; const ia=navSnap(navCell(a)), ib=navSnap(navCell(b)); if(ia===ib) return []; if(ia<0||ib<0){ const cs=crossShip(a,b,7); return cs?[{n:cs.n,a:cs.a,b:cs.b}]:[]; }
+  const k=navCell(a)+'>'+navCell(b)+'|'+taxiFac(); let P=PATHS.get(k); if(P===undefined){ try{ P=navPath(a,b); }catch(e){ P=null; } PATHS.set(k,P); } if(!P){ const cs=crossShip(a,b,7); return cs?[{n:cs.n,a:cs.a,b:cs.b}]:[]; }
   const out=[]; for(const sg of P.segs){ if(sg.k!=='ship') continue; const L=shipLink(sg.pts[0],sg.pts[sg.pts.length-1]); if(!L||/^(Walk|Portal)/.test(L.n||'')) continue; const A=sg.pts[0], B=sg.pts[sg.pts.length-1]; out.push({n:L.n,a:A,b:B}); } return out; }
 function shipLink(p,q){ let best=null,bd=1e18; for(const L of NAV.links){ const A={X:NAV.x0+((L.ia%NAV.w)+.5)*NAV.cell,Y:NAV.y0+(((L.ia/NAV.w)|0)+.5)*NAV.cell}, B={X:NAV.x0+((L.ib%NAV.w)+.5)*NAV.cell,Y:NAV.y0+(((L.ib/NAV.w)|0)+.5)*NAV.cell};
     const d=Math.min(Math.hypot(A.X-p.X,A.Y-p.Y)+Math.hypot(B.X-q.X,B.Y-q.Y),Math.hypot(B.X-p.X,B.Y-p.Y)+Math.hypot(A.X-q.X,A.Y-q.Y)); if(d<bd){ bd=d; best=L; } } return best; }
 function shipSecs(p,q){ let best=null,bd=1e18; for(const L of NAV.links){ const A={X:NAV.x0+((L.ia%NAV.w)+.5)*NAV.cell,Y:NAV.y0+(((L.ia/NAV.w)|0)+.5)*NAV.cell}, B={X:NAV.x0+((L.ib%NAV.w)+.5)*NAV.cell,Y:NAV.y0+(((L.ib/NAV.w)|0)+.5)*NAV.cell};
     const d=Math.min(Math.hypot(A.X-p.X,A.Y-p.Y)+Math.hypot(B.X-q.X,B.Y-q.Y),Math.hypot(B.X-p.X,B.Y-p.Y)+Math.hypot(A.X-q.X,A.Y-q.Y)); if(d<bd){ bd=d; best=L; } }
   const n=best?.n||''; if(/^Walk/.test(n)) return (best.len||0)*1.15/7; if(/^Portal/.test(n)) return 10; if(/Tram/.test(n)) return 150; if(best?.s) return best.s+shipWait(n,best.s); return Math.max(2,+route.char.boatMin||8.5)*60; }
-function walkSecs(a,b,run,d){ const p=pathSecs(a,b,run,d); if(p!=null) return p; const w=d*1.25/run; const t=tramSecs(a,b,run); return t!=null&&t<w?t:w; }
+/* across continents with no navmesh path (an island the mesh cannot leave, such as Jaguero Isle): walk or swim to the best
+   boat or zeppelin between the two continents, ride it, and walk on, instead of a flat guess with no boat in the guide */
+const CROSS=new Map();
+function crossShip(a,b,run){ if(typeof NAV==='undefined'||!NAV||!a||!b) return null; const mz=p=>{ const z=p.z!=null?p.z:plane2zone(p.X,p.Y)?.z; return META.zones[z]?.m; };
+  const ma=mz(a), mb=mz(b); if(ma==null||mb==null||ma===mb) return null;
+  const k=Math.round(a.X/20)+','+Math.round(a.Y/20)+'>'+Math.round(b.X/20)+','+Math.round(b.Y/20)+'|'+run.toFixed(2)+'|'+taxiFac(); if(CROSS.has(k)) return CROSS.get(k);
+  const leg=(p,q)=>{ const d=Math.hypot(p.X-q.X,p.Y-q.Y); const v=pathSecs(p,q,run,d); return v!=null?v:d>=300?d*1.1/Math.min(run,SWIM_YDS):d*1.25/run; }; const fac=taxiFac(); let best=null;
+  for(const L of NAV.links){ if(!/^(Boat|Zeppelin|Ferry)/.test(L.n||'')||(L.f&&fac&&!L.f.includes(fac))) continue;
+    const A={X:NAV.x0+((L.ia%NAV.w)+.5)*NAV.cell,Y:NAV.y0+(((L.ia/NAV.w)|0)+.5)*NAV.cell}, B={X:NAV.x0+((L.ib%NAV.w)+.5)*NAV.cell,Y:NAV.y0+(((L.ib/NAV.w)|0)+.5)*NAV.cell};
+    const pairs=/→/.test(L.n)?[[A,B]]:[[A,B],[B,A]];
+    for(const [P,Q] of pairs){ if(mz(P)!==ma||mz(Q)!==mb) continue; const c=leg(a,P)+shipSecs(P,Q)+leg(Q,b); if(!best||c<best.sec) best={sec:c,n:L.n,a:P,b:Q}; } }
+  CROSS.set(k,best); return best; }
+/* swim speed: a move of 300 yd or more that the navmesh cannot walk is a swim to or from an island (Jaguero Isle, Sardor Isle, Isle of Dread, Alcaz), and mounts do not swim */
+const SWIM_YDS=4.72;
+function walkSecs(a,b,run,d){ const p=pathSecs(a,b,run,d); if(p!=null) return p; const cs=crossShip(a,b,run); if(cs) return cs.sec; const w=d>=300&&typeof NAV!=='undefined'&&NAV?d*1.1/Math.min(run,SWIM_YDS):d*1.25/run; const t=tramSecs(a,b,run); return t!=null&&t<w?t:w; }
 /* a ride's time: the tram is about 150 s door to door; boats, zeppelins and skyships cross in about 2 min plus the wait for the next one (on average half the cycle). Staying on the same boat for its next stop has no wait. */
 /* boats/zeppelins with a known cycle: half a cycle waiting on average, plus the sailing legs; hopping back on the same boat skips the wait */
 function rideSecs(rd,s){ if(!rd) return 150; if(rd.kind==='Deeprun Tram') return 150; if(rd.cyc){ const sail=rd.cyc/rd.stops*rd.legs; return s?.same?sail:rd.cyc/2+sail; } const avg=Math.max(2,+route.char.boatMin||8.5)*60, cross=120; return s?.same?cross:avg; }
