@@ -13,7 +13,7 @@ const RACES={Human:[1,'A'],Dwarf:[4,'A'],'Night Elf':[8,'A'],Gnome:[64,'A'],Orc:
 const CLASSES={Warrior:1,Paladin:2,Hunter:4,Rogue:8,Priest:16,Shaman:64,Mage:128,Warlock:256,Druid:1024};
 const FMASK={A:77,H:178};
 const PROF_SORTS=new Set([-324,-304,-264,-201,-182,-181,-121,-101,-24]);
-const EVENT_SORTS=new Set([-22,-364,-366,-369,-370,-1002,-1003,-1004,-41,-25]);
+const EVENT_SORTS=new Set([-365,-22,-364,-366,-369,-370,-1002,-1003,-1004,-41,-25]);
 const CLASS_SORT_NAME={'-263':'Druid','-262':'Priest','-261':'Hunter','-162':'Rogue','-161':'Mage','-141':'Paladin','-82':'Shaman','-81':'Warrior','-61':'Warlock'};
 
 async function loadData(){
@@ -559,7 +559,8 @@ function cleanSpawns(){ const R=40;
     if(P.length<8||+id<200000) continue; /* vanilla spawns are real spawn points */
     const pts=[]; for(const e of P){ if(e[3]) continue; const q=zp2plane(e[0],e[1],e[2]); if(q) pts.push({X:q.X,Y:q.Y,e}); } if(pts.length<8) continue;
     const step=Math.max(1,Math.floor(pts.length/150)); const nn=[]; for(let i=0;i<pts.length;i+=step){ const a=pts[i]; let b=1e18; for(const c of pts){ if(c===a) continue; const d=(a.X-c.X)**2+(a.Y-c.Y)**2; if(d<b) b=d; } nn.push(Math.sqrt(b)); }
-    nn.sort((x,y)=>x-y); if(nn[nn.length>>1]>=8) continue;
+    nn.sort((x,y)=>x-y); if(nn[nn.length>>1]>=8){ /* custom data logs a mob at every spot it was seen: past the ~30 points a vanilla mob has, thin to one point per 12 yd */
+      if(pts.length>30){ const keep=[]; for(const a of pts){ if(!keep.some(c=>c.e[0]===a.e[0]&&(a.X-c.X)**2+(a.Y-c.Y)**2<144)) keep.push(a); } if(keep.length<pts.length){ n.p=[...keep.map(a=>a.e),...P.filter(e=>e[3])]; n.thin=P.length; } } continue; }
     const cl=[]; for(const a of pts){ let hit=null; for(const c of cl){ if(c.z===a.e[0]&&(a.X-c.X)**2+(a.Y-c.Y)**2<=R*R){ hit=c; break; } } if(!hit){ hit={X:a.X,Y:a.Y,z:a.e[0],sx:0,sy:0,k:0}; cl.push(hit); } hit.sx+=a.e[1]; hit.sy+=a.e[2]; hit.k++; }
     n.p=[...cl.map(c=>[c.z,+(c.sx/c.k).toFixed(1),+(c.sy/c.k).toFixed(1)]),...P.filter(e=>e[3])]; n.trail=P.length; } }
 let SPX=null; function spawnIdx(){ const fac=charInfo(route).fac; if(SPX&&SPX.fac===fac) return SPX; const g=new Map(), B=50;
